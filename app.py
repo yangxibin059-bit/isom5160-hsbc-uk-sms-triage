@@ -10,6 +10,11 @@ from checkpoint_files import verified_model
 from sms_data import ROOT, normalize_sms
 from triage import SMSTriage, load_components, make_pipeline
 
+PUBLIC_MODELS = {
+    "models/smishing_nli": "Shawnyxb/hsbc-uk-sms-triage-risk",
+    "models/spam_nli": "Shawnyxb/hsbc-uk-sms-triage-junk",
+}
+
 ROUTES = {
     "smishing": ("Priority fraud review", "Verify the sender through a known official channel."),
     "spam": ("Junk-message review", "Review the message under the team’s junk-message policy."),
@@ -35,7 +40,11 @@ def load_triage() -> SMSTriage:
             if chosen["local_model"] != run["local_model"]:
                 raise ValueError("Unknown risk checkpoint in the routing policy")
             run["threshold"] = chosen["threshold"]
-        model_name = verified_model(ROOT / run["local_model"], os.environ.get(env), run["files_sha256"])
+        local_model = ROOT / run["local_model"]
+        repository = os.environ.get(env)
+        if not repository and not local_model.is_dir():
+            repository = PUBLIC_MODELS.get(run["local_model"])
+        model_name = verified_model(local_model, repository, run["files_sha256"])
         tokenizer, model = load_components(model_name, local_only=True)
         configured.append(make_pipeline(model, tokenizer))
         thresholds.append(run["threshold"])
